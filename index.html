@@ -30,82 +30,87 @@
     <link rel="icon" href="./mark.svg" />
     <link rel="stylesheet" href="./style.css" />
     <script defer src="./core.js"></script>
+    <script defer src="./i18n.js"></script>
+    <script defer src="./map.js"></script>
     <script defer src="./app.js"></script>
   </head>
   <body>
     <header>
-      <img src="./mark.svg" width="32" height="32" alt="" /><b>PlotForks</b
-      ><small
-        ><span data-en>Story lab</span><span data-zh>故事实验室</span></small
-      >
-      <button id="lang" type="button" aria-label="English / 中文">中文</button>
+      <img src="./mark.svg" width="32" height="32" alt="" />
+      <b>PlotForks</b>
+      <small data-i18n="lab"></small>
+      <select id="lang" data-aria="language">
+        <option value="auto" data-i18n="auto">Auto</option>
+        <option lang="en" value="en">English</option>
+        <option lang="zh-Hans" value="zh-Hans">简体中文</option>
+        <option lang="zh-Hant" value="zh-Hant">繁體中文</option>
+        <option lang="ja" value="ja">日本語</option>
+        <option lang="ko" value="ko">한국어</option>
+        <option lang="es" value="es">Español</option>
+      </select>
       <a href="https://github.com/lttlin/PlotForks">GitHub ↗</a>
     </header>
     <main>
       <section class="intro">
-        <h1>
-          <span data-en>Every path tells a story.</span
-          ><span data-zh>给故事多一个结局</span>
-        </h1>
-        <p>
-          <span data-en
-            >Write one scene per line. Follow a choice, then find the endings
-            your readers can never reach.</span
-          ><span data-zh
-            >每行写一个场景。沿选项走一遍，看看哪些结局读者永远到不了。</span
-          >
-        </p>
+        <h1 data-i18n="headline"></h1>
+        <p data-i18n="intro"></p>
       </section>
       <div class="desk">
-        <section class="stage">
-          <svg id="map" viewBox="0 0 680 360"></svg>
-          <div id="scene"></div>
-          <div id="choices"></div>
-          <br />
-          <div class="row">
-            <button id="back">
-              ← <span data-en>Back</span><span data-zh>后退</span></button
-            ><button id="reset">
-              <span data-en>Restart</span><span data-zh>重玩</span>
-            </button>
+        <section class="stage" data-aria="play">
+          <div id="board">
+            <div class="legend">
+              <span class="played" data-i18n="played"></span>
+              <span class="terminal" data-i18n="ending"></span>
+              <span data-i18n="mapHint"></span>
+            </div>
+            <div id="viewport">
+              <svg id="map" role="group" data-aria="map"></svg>
+            </div>
+            <div class="sceneRow">
+              <h2 id="scene" tabindex="-1" aria-live="polite" aria-atomic="true"></h2>
+              <div class="row">
+                <button id="back">← <span data-i18n="back"></span></button>
+                <button id="reset" data-i18n="reset"></button>
+              </div>
+            </div>
+            <div id="choices" role="group" data-aria="choices"></div>
+            <div id="trail" class="note"></div>
           </div>
+          <section class="guide" aria-labelledby="routeTitle">
+            <div class="routeRow">
+              <h2 id="routeTitle"><span data-i18n="shortest"></span><small id="steps"></small></h2>
+              <select id="ending" data-aria="target"></select>
+              <button id="next" class="main"></button>
+            </div>
+            <div id="route" role="group" data-aria="jump"></div>
+            <p id="routeNote" class="note"></p>
+          </section>
         </section>
-        <section class="tools">
-          <label
-            ><span data-en>Scenes and choices</span
-            ><span data-zh>场景与选择</span
-            ><textarea
-              id="story"
-              spellcheck="false"
-              maxlength="5000"
-            ></textarea>
-          </label>
-          <span class="note"
-            ><span data-en
-              >First line starts the story. Use → or -> and commas. A name alone
-              ends a path.</span
-            ><span data-zh
-              >首行为起点。用 → 或 ->
-              指向下一幕，用逗号分隔选项。只写名字表示结局。</span
-            ></span
-          >
-          <div id="issues"></div>
-          <div class="row">
-            <button id="demo">
-              <span data-en>Example</span><span data-zh>示例</span></button
-            ><button id="save" class="main">
-              <span data-en>Story file</span><span data-zh>导出故事</span> ↓
-            </button>
+        <section class="tools" aria-labelledby="storyLabel">
+          <div class="sourceRow">
+            <label for="story" id="storyLabel" data-i18n="story"></label>
+            <span id="status" role="status"></span>
           </div>
+          <textarea id="story" spellcheck="false" maxlength="5000" aria-describedby="syntax"></textarea>
+          <span id="syntax" class="note" data-i18n="syntaxHint"></span>
+          <div class="row actions">
+            <button id="demo" data-i18n="example"></button>
+            <button id="save" class="main"><span data-i18n="save"></span> ↓</button>
+          </div>
+          <div id="confirm" hidden>
+            <p data-i18n="overwrite"></p>
+            <div class="row">
+              <button id="cancel" data-i18n="cancel"></button>
+              <button id="replace" data-i18n="replace"></button>
+            </div>
+          </div>
+          <section id="checks" aria-labelledby="checkTitle">
+            <h2 id="checkTitle" data-i18n="checks"></h2>
+            <div id="issues"></div>
+          </section>
         </section>
       </div>
-      <footer>
-        <span id="status" role="status"></span
-        ><span
-          ><span data-en>Local text · up to 32 scenes</span
-          ><span data-zh>纯文本 · 最多 32 幕</span></span
-        >
-      </footer>
+      <footer data-i18n="local"></footer>
     </main>
   </body>
 </html>

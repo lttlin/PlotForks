@@ -1,186 +1,280 @@
 'use strict'
+
 const $ = (id) => document.getElementById(id)
-const val = (id) => Number($(id).value)
-let cn = navigator.language.toLowerCase().startsWith('zh')
-const tr = (en, zh) => (cn ? zh : en)
-function update() {
-  document.documentElement.lang = tr('en', 'zh')
-  $('lang').textContent = tr('中文', 'EN')
-  document
-    .querySelectorAll('input[type=range]')
-    .forEach((el) => ($(el.id + 'Value').textContent = el.value))
-  render()
-}
-function init() {
-  $('lang').onclick = () => {
-    cn = !cn
-    update()
-  }
-  document.querySelector('main').addEventListener('input', (event) => {
-    if (event.target.type !== 'file') update()
-  })
-  update()
-}
-function download(name, data, type) {
-  const url = URL.createObjectURL(
-    data instanceof Blob ? data : new Blob([data], { type }),
-  )
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 30000)
+const story = $('story')
+const svg = $('map')
+const language = $('lang')
+const ending = $('ending')
+let lang, data, problem, sample
+let historyStack = []
+const t = (key, args) => translate(lang, key, args)
+
+function localize() {
+  lang = language.value === 'auto'
+    ? detectLanguage(navigator.languages, navigator.language)
+    : language.value
+  document.documentElement.lang = lang
+  document.querySelector('meta[name=description]').content = t('intro')
+  for (const el of document.querySelectorAll('[data-i18n]'))
+    el.textContent = t(el.dataset.i18n)
+  for (const el of document.querySelectorAll('[data-aria]'))
+    el.setAttribute('aria-label', t(el.dataset.aria))
 }
 
-const svg = $('map'),
-  story = $('story')
-let historyStack = []
-function render() {
-  svg.replaceChildren()
-  $('choices').replaceChildren()
-  $('scene').textContent = ''
-  $('back').disabled = !historyStack.length
-  let data
-  try {
-    data = graph(story.value)
-  } catch {
-    $('issues').textContent = tr(
-      'Use 1–32 unique scenes, up to 42 characters each. Check names and arrows.',
-      '请输入 1 至 32 个不同场景，每个名字最多 42 字符。请检查名称和箭头。',
-    )
-    $('status').textContent = ''
-    $('save').disabled = true
+function button(text, label, action) {
+  const el = document.createElement('button')
+  el.textContent = text
+  el.setAttribute('aria-label', label)
+  el.title = label
+  el.onclick = action
+  return el
+}
+
+function locate({ start, end }) {
+  story.setSelectionRange(start, end)
+  story.focus()
+  if (story.scrollHeight > story.clientHeight) {
+    // setSelectionRange doesn't reliably scroll a textarea. Measure the
+    // wrapped prefix at the same inner width, without rewriting the draft.
+    const ruler = document.createElement('div')
+    const style = getComputedStyle(story)
+    Object.assign(ruler.style, {
+      position: 'absolute', visibility: 'hidden', top: '0',
+      width: story.clientWidth + 'px', font: style.font, padding: style.padding,
+      whiteSpace: 'pre-wrap', overflowWrap: 'break-word',
+    })
+    ruler.textContent = story.value.slice(0, start) + '\u200b'
+    document.body.append(ruler)
+    story.scrollTop = ruler.offsetHeight - story.clientHeight / 2 - parseFloat(style.lineHeight)
+    ruler.remove()
+  }
+  story.scrollIntoView({ block: 'nearest' })
+}
+
+function issueLink(kind, ref, name) {
+  const lineText = t('line', { n: ref.line })
+  const link = button(name, lineText + ' ' + name, () => locate(ref))
+  link.title = t('edit', { n: ref.line, name })
+  link.dataset.kind = kind
+  link.dataset.line = ref.line
+  const line = document.createElement('span')
+  line.textContent = lineText
+  link.prepend(line, ' ')
+  return link
+}
+
+function renderChecks() {
+  const issues = $('issues')
+  issues.replaceChildren()
+  if (problem) {
+    const message = t(problem.reason)
+    issues.append(problem.ref ? issueLink('error', problem.ref, message) : message)
     return
   }
-  $('save').disabled = false
-  const { nodes, first, depth, missing, unreachable, stuck } = data
-  const current = historyStack.at(-1) || first
-  const line = (s, a) => (a.length ? s + ' ' + a.join(' · ') + '\n' : '')
-  $('issues').textContent =
-    line(tr('Unreachable', '不可达'), unreachable) +
-    line(tr('Missing', '未定义'), missing) +
-    line(tr('No way to end', '走不到结局'), stuck)
-  const max = Math.max(...depth.values()),
-    cols = Array.from({ length: max + 1 }, () => [])
-  for (const [k, d] of depth) cols[d].push(k)
-  const height = Math.max(
-      280,
-      Math.max(...cols.map((c) => c.length)) * 86 +
-        (unreachable.length ? 80 : 0),
-    ),
-    W = Math.max(680, cols.length * 155, unreachable.length * 155)
-  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + height)
-  const xy = new Map()
-  cols.forEach((c, i) =>
-    c.forEach((k, j) =>
-      xy.set(k, [
-        ((i + 0.5) * W) / cols.length,
-        ((j + 0.5) * (height - (unreachable.length ? 80 : 0))) / c.length,
-      ]),
-    ),
-  )
-  unreachable.forEach((k, i) =>
-    xy.set(k, [((i + 0.5) * W) / unreachable.length, height - 36]),
-  )
-  function add(tag, attrs) {
-    const el = document.createElementNS('http://www.w3.org/2000/svg', tag)
-    for (const k in attrs) el.setAttribute(k, attrs[k])
-    svg.append(el)
-    return el
-  }
-  for (const [k, vs] of nodes)
-    for (const v of vs)
-      if (xy.has(v)) {
-        const [x, y] = xy.get(k),
-          [X, Y] = xy.get(v)
-        const path =
-          X > x
-            ? 'M' +
-              x +
-              ' ' +
-              y +
-              ' C' +
-              (x + X) / 2 +
-              ' ' +
-              y +
-              ' ' +
-              (x + X) / 2 +
-              ' ' +
-              Y +
-              ' ' +
-              X +
-              ' ' +
-              Y
-            : 'M' + x + ' ' + y + 'q75 -80 ' + (X - x) + ' ' + (Y - y)
-        add('path', {
-          d: path,
-          stroke: k === current ? '#ad3d30' : '#aa987d',
-          'stroke-width': 2,
-          fill: 'none',
-        })
-      }
-  for (const [k, [x, y]] of xy) {
-    add('rect', {
-      x: x - 67,
-      y: y - 21,
-      width: 134,
-      height: 42,
-      rx: 21,
-      fill:
-        k === current
-          ? '#b93f31'
-          : !depth.has(k)
-            ? '#ffe1bd'
-            : nodes.get(k).length
-              ? '#fcf5e6'
-              : '#cce0d7',
-      stroke: '#6c4939',
-    })
-    add('text', {
-      x,
-      y: y + 5,
-      'text-anchor': 'middle',
-      fill: k === current ? 'white' : '#442a23',
-      'font-size': 15,
-    }).textContent = k.length > 15 ? k.slice(0, 13) + '…' : k
-  }
-  $('scene').textContent =
-    current + (nodes.get(current).length ? '' : tr(' · The end', ' · 完'))
-  for (const k of nodes.get(current)) {
-    const b = document.createElement('button')
-    b.textContent = k + ' →'
-    b.disabled = !nodes.has(k)
-    b.onclick = () => {
-      historyStack.push(k)
-      render()
+  for (const kind of ['unreachable', 'missing', 'stuck']) {
+    const list = kind === 'missing' ? data.missingLinks : data[kind]
+    if (!list.length) continue
+    const section = document.createElement('section')
+    const heading = document.createElement('h3')
+    heading.textContent = t(kind) + ' · ' + list.length
+    const hint = document.createElement('p')
+    hint.textContent = t(kind + 'Hint')
+    section.append(heading, hint)
+    for (const item of list) {
+      const from = kind === 'missing' ? item.from : item
+      const name = kind === 'missing' ? from + ' → ' + item.to : item
+      section.append(issueLink(kind, data.source.get(from), name))
     }
-    $('choices').append(b)
+    issues.append(section)
   }
-  $('status').textContent =
-    nodes.size +
-    tr(' scenes', ' 幕') +
-    '   /   ' +
-    [...nodes.values()].filter((x) => !x.length).length +
-    tr(' endings', ' 个结局')
+  if (!issues.childElementCount) {
+    const success = document.createElement('p')
+    success.className = 'success'
+    success.textContent = '✓ ' + t('ok')
+    issues.append(success)
+  }
 }
-story.oninput = () => (historyStack = [])
-$('reset').onclick = () => {
-  historyStack = []
+
+function renderEndings() {
+  const selected = ending.value
+  ending.replaceChildren()
+  ending.disabled = !data?.routes.size
+  if (ending.disabled) {
+    ending.add(new Option(t('none'), ''))
+    return
+  }
+  for (const name of data.routes.keys()) ending.add(new Option(name, name))
+  if (data.routes.has(selected)) ending.value = selected
+}
+
+function renderRoute() {
+  const route = data?.routes.get(ending.value)
+  const position = replayIndex(route, historyStack)
+  const next = $('next')
+  const step = route && position >= 0 && route[position + 1]
+  $('steps').textContent = route ? ' · ' + t('steps', { n: route.length - 1 }) : ''
+  next.disabled = !route || route.length === 1
+  next.textContent = step || next.disabled ? t('next') + ' →' : '↺ ' + t('replay')
+  next.setAttribute('aria-label', step ? t('stepTo', { name: step }) : next.textContent)
+  $('route').replaceChildren()
+  $('routeNote').textContent = !route
+    ? (problem ? '' : t('noRoute'))
+    : t(route.length === 1 ? 'atStart' : 'routeHint')
+  if (!route) return
+  route.forEach((name, i) => {
+    const link = button(name, t('jumpTo', { name }), () => {
+      historyStack = route.slice(0, i + 1)
+      renderPlay(true)
+    })
+    link.dataset.scene = name
+    if (i === position) link.setAttribute('aria-current', 'step')
+    if (i > 0) $('route').append(' → ')
+    $('route').append(link)
+  })
+}
+
+function renderPlay(focusScene = false) {
+  const current = historyStack.at(-1)
+  $('back').disabled = historyStack.length < 2
+  $('reset').disabled = !data
+  $('choices').replaceChildren()
+  $('trail').textContent = historyStack.length > 1 ? historyStack.join(' → ') : ''
+  $('trail').scrollLeft = $('trail').scrollWidth
+  if (data) {
+    const choices = data.nodes.get(current)
+    $('scene').textContent = current + (choices.length ? '' : ' · ' + t('end'))
+    for (const name of choices) {
+      const exists = data.nodes.has(name)
+      const label = exists ? t('choice', { name }) : name + ' · ' + t('missing')
+      const choice = button(name + ' →', label, () => {
+        historyStack.push(name)
+        renderPlay(true)
+      })
+      choice.disabled = !exists
+      choice.dataset.scene = name
+      $('choices').append(choice)
+    }
+  } else {
+    $('scene').textContent = t(problem.reason === 'empty' ? 'empty' : 'invalid')
+  }
+  renderRoute()
+  drawMap()
+  if (focusScene) $('scene').focus()
+}
+
+function render() {
+  $('status').textContent = data
+    ? t('scenes', { n: data.nodes.size }) + ' · ' +
+      t('reachable', { n: data.routes.size, total: data.endingCount })
+    : t(problem.reason)
+  $('save').disabled = !data
+  story.setAttribute('aria-invalid', String(!data))
+  renderEndings()
+  renderChecks()
+  renderPlay()
+}
+
+function analyze() {
+  $('confirm').hidden = true
+  try {
+    data = graph(story.value)
+    problem = null
+    historyStack = validPrefix(data, historyStack)
+  } catch (error) {
+    if (!error.reason) throw error
+    data = null
+    problem = error
+    historyStack = []
+  }
   render()
+}
+
+function loadExample() {
+  sample = t('demo')
+  story.value = sample
+  story.scrollTop = 0
+  historyStack = []
+  ending.value = ''
+  analyze()
+}
+
+function changeLanguage() {
+  // A language change can also happen while playing with the keyboard.
+  const active = document.activeElement
+  const group = active.closest('#issues, #map, #route, #choices')
+  const controls = 'button, [role="button"]'
+  const index = group ? [...group.querySelectorAll(controls)].indexOf(active) : -1
+  localize()
+  render()
+  if (index >= 0) group.querySelectorAll(controls)[index]?.focus()
+}
+
+language.value = readLanguage()
+language.onchange = () => {
+  saveLanguage(language.value)
+  changeLanguage()
+}
+window.addEventListener('languagechange', () => {
+  if (language.value === 'auto') changeLanguage()
+})
+story.oninput = analyze
+ending.onchange = renderRoute
+$('next').onclick = () => {
+  const route = data.routes.get(ending.value)
+  const index = replayIndex(route, historyStack)
+  if (index < 0 || index === route.length - 1) historyStack = [data.first]
+  else historyStack.push(route[index + 1])
+  renderPlay()
 }
 $('back').onclick = () => {
   historyStack.pop()
-  render()
+  renderPlay(historyStack.length === 1)
 }
-$('save').onclick = () => download('plot-forks.txt', story.value, 'text/plain')
+$('reset').onclick = () => {
+  historyStack = [data.first]
+  renderPlay(true)
+}
+$('save').onclick = () => {
+  const url = URL.createObjectURL(new Blob([story.value], { type: 'text/plain;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'plot-forks.txt'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 30000)
+}
 $('demo').onclick = () => {
-  story.value = tr(
-    'Last ferry -> Board, Stay\nBoard -> Cabin, Deck\nStay -> Walk home\nCabin -> Sunrise\nDeck -> Sunrise, Storm\nWalk home\nSunrise\nStorm\nSecret cove',
-    '末班渡船 -> 上船, 留下\n上船 -> 船舱, 甲板\n留下 -> 步行回家\n船舱 -> 日出\n甲板 -> 日出, 风暴\n步行回家\n日出\n风暴\n隐秘海湾',
-  )
-  historyStack = []
-  update()
+  if (story.value.trim() && story.value !== sample) {
+    $('confirm').hidden = false
+    $('cancel').focus()
+  } else loadExample()
 }
-$('demo').onclick()
+$('cancel').onclick = () => {
+  $('confirm').hidden = true
+  $('demo').focus()
+}
+$('confirm').onkeydown = (event) => {
+  if (event.key === 'Escape') $('cancel').click()
+}
+$('replace').onclick = () => {
+  loadExample()
+  $('demo').focus()
+}
 
-init()
+localize()
+if (story.value) analyze()
+else loadExample()
+
+let resizeFrame = null
+new ResizeObserver(() => {
+  // Switching between rows and columns changes the observed height. Never
+  // rebuild the SVG during observer delivery, and merge rapid resizes.
+  if (resizeFrame !== null) return
+  resizeFrame = requestAnimationFrame(() => {
+    resizeFrame = null
+    const width = $('viewport').clientWidth
+    if (!data || !width || width === renderedMapWidth) return
+    const index = [...svg.children].indexOf(document.activeElement)
+    drawMap()
+    if (index !== -1) svg.children[index]?.focus()
+  })
+}).observe($('viewport'))
