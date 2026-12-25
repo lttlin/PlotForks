@@ -24,7 +24,7 @@ A scene with no outgoing choices. The first named scene is the start. Up to 32 u
 
 ## Run and test
 
-Open \`index.html\` directly in a browser. With Node.js 22 or newer, run \`npm test\` for the core logic and \`npm run build\` for a static copy in \`dist/\`. No package installation is needed.
+Open `index.html` directly in a browser. With Node.js 22 or newer, run `npm test` for the core logic and `npm run build` for a static copy in `dist/`. No package installation is needed.
 
 Inspiration · [tt-a1i/archify](https://github.com/tt-a1i/archify). The implementation and sample data here are independent.
 
