@@ -12,6 +12,7 @@ mkdirSync('output', { recursive: true })
 const temp = mkdtempSync(resolve('output/plotforks-'))
 const browser = spawn(executable, [
   '--headless', '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check',
+  '--use-mock-keychain', '--password-store=basic',
   '--disable-extensions', '--disable-sync', '--disable-background-networking',
   '--disable-component-update', '--disable-default-apps', '--host-resolver-rules=MAP * ~NOTFOUND',
   '--user-data-dir=' + temp + '/profile', '--disk-cache-dir=' + temp + '/cache', 'about:blank',
