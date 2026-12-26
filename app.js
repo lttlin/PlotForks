@@ -6,7 +6,9 @@ const svg = $('map')
 const language = $('lang')
 const ending = $('ending')
 let lang, data, problem, sample
-let historyStack = []
+let play = { path: [] }
+let selectedEnding = ''
+let outputVersion = 0
 const t = (key, args) => translate(lang, key, args)
 
 function localize() {
@@ -96,7 +98,6 @@ function renderChecks() {
 }
 
 function renderEndings() {
-  const selected = ending.value
   ending.replaceChildren()
   ending.disabled = !data?.routes.size
   if (ending.disabled) {
@@ -104,12 +105,12 @@ function renderEndings() {
     return
   }
   for (const name of data.routes.keys()) ending.add(new Option(name, name))
-  if (data.routes.has(selected)) ending.value = selected
+  if (data.routes.has(selectedEnding)) ending.value = selectedEnding
 }
 
 function renderRoute() {
   const route = data?.routes.get(ending.value)
-  const position = replayIndex(route, historyStack)
+  const position = replayIndex(route, play.path)
   const next = $('next')
   const step = route && position >= 0 && route[position + 1]
   $('steps').textContent = route ? ' · ' + t('steps', { n: route.length - 1 }) : ''
@@ -123,7 +124,7 @@ function renderRoute() {
   if (!route) return
   route.forEach((name, i) => {
     const link = button(name, t('jumpTo', { name }), () => {
-      historyStack = route.slice(0, i + 1)
+      play = moveTrail(play, route.slice(0, i + 1))
       renderPlay(true)
     })
     link.dataset.scene = name
@@ -133,13 +134,59 @@ function renderRoute() {
   })
 }
 
+function clearTrailOutput() {
+  outputVersion++
+  $('trailStatus').textContent = ''
+  $('manualTrail').hidden = true
+  delete $('manualTrail').dataset.reason
+  $('trailText').value = ''
+}
+
+function rewindTo(index, focusScene = true) {
+  play = rewindTrail(play, index)
+  renderPlay(focusScene)
+}
+
+function renderTrail() {
+  clearTrailOutput()
+  const trail = $('trail')
+  const { path, previous, notice } = play
+  const count = Math.max(0, path.length - 1)
+  const restore = $('restoreTrail')
+  restore.hidden = !playable(data, previous)
+  restore.textContent = restore.hidden
+    ? ''
+    : '↶ ' + t('restoreTrail', { name: previous.at(-1) }) + ' · ' + t('steps', { n: previous.length - 1 })
+  $('editNotice').textContent = notice ? t(notice, { n: count, name: path.at(-1) }) : ''
+  $('copyTrail').disabled = !data
+  $('saveTrail').disabled = !data
+  $('trailHint').hidden = count < 1 || !restore.hidden
+  $('trailCount').textContent = data ? ' · ' + t('steps', { n: count }) : ''
+  trail.replaceChildren()
+  path.forEach((name, i) => {
+    const item = document.createElement('li')
+    const stop = i === count
+      ? document.createElement('span')
+      : button('', i + ' ' + name + ' · ' + t('rewind'), () => rewindTo(i))
+    stop.dataset.step = i
+    stop.dataset.scene = name
+    if (i === count) stop.setAttribute('aria-current', 'step')
+    const number = document.createElement('span')
+    number.className = 'stepNumber'
+    number.textContent = i
+    stop.append(number, ' ' + name)
+    item.append(stop)
+    trail.append(item)
+  })
+  trail.scrollTop = trail.scrollHeight
+}
+
 function renderPlay(focusScene = false) {
-  const current = historyStack.at(-1)
-  $('back').disabled = historyStack.length < 2
+  const current = play.path.at(-1)
+  if (!ending.disabled && !play.pending) selectedEnding = ending.value
+  $('back').disabled = play.path.length < 2
   $('reset').disabled = !data
   $('choices').replaceChildren()
-  $('trail').textContent = historyStack.length > 1 ? historyStack.join(' → ') : ''
-  $('trail').scrollLeft = $('trail').scrollWidth
   if (data) {
     const choices = data.nodes.get(current)
     $('scene').textContent = current + (choices.length ? '' : ' · ' + t('end'))
@@ -147,7 +194,7 @@ function renderPlay(focusScene = false) {
       const exists = data.nodes.has(name)
       const label = exists ? t('choice', { name }) : name + ' · ' + t('missing')
       const choice = button(name + ' →', label, () => {
-        historyStack.push(name)
+        play = moveTrail(play, [...play.path, name])
         renderPlay(true)
       })
       choice.disabled = !exists
@@ -157,8 +204,9 @@ function renderPlay(focusScene = false) {
   } else {
     $('scene').textContent = t(problem.reason === 'empty' ? 'empty' : 'invalid')
   }
+  renderTrail()
   renderRoute()
-  drawMap()
+  drawMap(play.path)
   if (focusScene) $('scene').focus()
 }
 
@@ -179,13 +227,12 @@ function analyze() {
   try {
     data = graph(story.value)
     problem = null
-    historyStack = validPrefix(data, historyStack)
   } catch (error) {
     if (!error.reason) throw error
     data = null
     problem = error
-    historyStack = []
   }
+  play = editTrail(play, data)
   render()
 }
 
@@ -193,19 +240,24 @@ function loadExample() {
   sample = t('demo')
   story.value = sample
   story.scrollTop = 0
-  historyStack = []
-  ending.value = ''
+  play = { path: [] }
+  selectedEnding = ''
   analyze()
 }
 
 function changeLanguage() {
   // A language change can also happen while playing with the keyboard.
   const active = document.activeElement
-  const group = active.closest('#issues, #map, #route, #choices')
+  const fallback = $('manualTrail').dataset.reason
+  const group = active.closest('#issues, #map, #route, #choices, #trail')
   const controls = 'button, [role="button"]'
   const index = group ? [...group.querySelectorAll(controls)].indexOf(active) : -1
   localize()
   render()
+  if (fallback) {
+    manualCopy(formatTrail(data, play.path, t), fallback, active === $('trailText'))
+    if (active === $('closeTrail')) active.focus()
+  }
   if (index >= 0) group.querySelectorAll(controls)[index]?.focus()
 }
 
@@ -218,30 +270,93 @@ window.addEventListener('languagechange', () => {
   if (language.value === 'auto') changeLanguage()
 })
 story.oninput = analyze
-ending.onchange = renderRoute
+ending.onchange = () => {
+  selectedEnding = ending.value
+  renderRoute()
+}
 $('next').onclick = () => {
   const route = data.routes.get(ending.value)
-  const index = replayIndex(route, historyStack)
-  if (index < 0 || index === route.length - 1) historyStack = [data.first]
-  else historyStack.push(route[index + 1])
+  const index = replayIndex(route, play.path)
+  const restart = index < 0 || index === route.length - 1
+  play = moveTrail(play, restart ? [data.first] : route.slice(0, index + 2))
   renderPlay()
 }
-$('back').onclick = () => {
-  historyStack.pop()
-  renderPlay(historyStack.length === 1)
-}
+$('back').onclick = () => rewindTo(play.path.length - 2, play.path.length === 2)
 $('reset').onclick = () => {
-  historyStack = [data.first]
+  play = moveTrail(play, [data.first])
   renderPlay(true)
 }
-$('save').onclick = () => {
-  const url = URL.createObjectURL(new Blob([story.value], { type: 'text/plain;charset=utf-8' }))
+$('restoreTrail').onclick = () => {
+  if (!playable(data, play.previous)) return
+  play = { path: play.previous }
+  renderPlay(true)
+  $('trailStatus').textContent = t('trailResumed', { n: play.path.length - 1, name: play.path.at(-1) })
+}
+$('trail').onkeydown = (event) => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  const current = event.target.closest('button[data-step]')
+  if (!current) return
+  const i = Number(current.dataset.step)
+  const last = play.path.length - 2
+  const keys = { Home: 0, End: last, ArrowLeft: i - 1, ArrowRight: i + 1 }
+  if (!Object.hasOwn(keys, event.key)) return
+  event.preventDefault()
+  $('trail').children[keys[event.key]]?.querySelector('button')?.focus()
+}
+
+function downloadText(filename, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }))
   const link = document.createElement('a')
   link.href = url
-  link.download = 'plot-forks.txt'
+  link.download = filename
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 30000)
 }
+$('save').onclick = () => downloadText('plot-forks.txt', story.value)
+
+function manualCopy(text, reason, focus = true) {
+  $('trailStatus').textContent = t(reason)
+  $('manualTrail').dataset.reason = reason
+  $('manualTrail').hidden = false
+  const field = $('trailText')
+  field.value = text
+  if (focus) field.focus()
+  field.setSelectionRange(0, text.length)
+}
+
+$('copyTrail').onclick = async () => {
+  clearTrailOutput()
+  const version = outputVersion
+  const active = document.activeElement
+  const text = formatTrail(data, play.path, t)
+  if (!text) return
+  try {
+    await navigator.clipboard.writeText(text)
+    if (version === outputVersion) $('trailStatus').textContent = t('trailCopied')
+  } catch {
+    if (version === outputVersion) manualCopy(text, 'copyFallback', document.activeElement === active)
+  }
+}
+$('saveTrail').onclick = () => {
+  clearTrailOutput()
+  const text = formatTrail(data, play.path, t)
+  if (!text) return
+  try {
+    downloadText('plot-forks-route.txt', text)
+    $('trailStatus').textContent = t('trailDownloaded')
+  } catch {
+    manualCopy(text, 'downloadFallback')
+  }
+}
+$('closeTrail').onclick = () => {
+  const origin = $('manualTrail').dataset.reason === 'downloadFallback' ? 'saveTrail' : 'copyTrail'
+  clearTrailOutput()
+  $(origin).focus()
+}
+$('manualTrail').onkeydown = (event) => {
+  if (event.key === 'Escape') $('closeTrail').click()
+}
+
 $('demo').onclick = () => {
   if (story.value.trim() && story.value !== sample) {
     $('confirm').hidden = false
@@ -274,7 +389,7 @@ new ResizeObserver(() => {
     const width = $('viewport').clientWidth
     if (!data || !width || width === renderedMapWidth) return
     const index = [...svg.children].indexOf(document.activeElement)
-    drawMap()
+    drawMap(play.path)
     if (index !== -1) svg.children[index]?.focus()
   })
 }).observe($('viewport'))

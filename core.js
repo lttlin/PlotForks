@@ -87,4 +87,65 @@ function replayIndex(route, history) {
   return history.every((scene, i) => route[i] === scene) ? history.length - 1 : -1
 }
 
-if (typeof module !== 'undefined') module.exports = { graph, validPrefix, replayIndex }
+// During an edit the author may temporarily break a link or even the syntax.
+// Keep the original walk until they make a new choice. Only its playable
+// prefix is live on the map, in the controls and in exported text.
+function editTrail(play, story) {
+  const original = play.pending || play.path
+  if (!story) {
+    return { path: [], previous: play.previous, pending: original, notice: 'trailPaused' }
+  }
+  const path = validPrefix(story, original)
+  const next = { path, previous: play.previous }
+  if (original.length && original[0] !== story.first) {
+    next.notice = 'trailRestarted'
+    next.pending = original
+  } else if (path.length < original.length) {
+    next.notice = 'trailTrimmed'
+    next.pending = original
+  } else if (play.pending?.length) {
+    next.notice = 'trailResumed'
+  }
+  return next
+}
+
+// Save one displaced route. Forward progress on another branch must not
+// replace it. Compare entire sequences, since a loop may revisit the start.
+function moveTrail(play, path) {
+  const extendsPath = replayIndex(path, play.path) >= 0
+  const previous = extendsPath ? play.previous : play.path
+  if (previous?.length && (previous.length !== path.length || replayIndex(path, previous) < 0))
+    return { path, previous }
+  return { path }
+}
+
+function rewindTrail(play, index) {
+  if (!Number.isInteger(index) || index < 0 || index >= play.path.length - 1) return play
+  return moveTrail(play, play.path.slice(0, index + 1))
+}
+
+function playable(story, path) {
+  if (!story || !path?.length || story.first !== path[0]) return false
+  return validPrefix(story, path).length === path.length
+}
+
+function formatTrail(story, path, t) {
+  if (!playable(story, path)) return ''
+  const current = path.at(-1)
+  const status = !story.nodes.get(current).length
+    ? 'end'
+    : story.stuck.includes(current) ? 'stuck' : 'inProgress'
+  return [
+    'PlotForks · ' + t('playthrough'),
+    t('steps', { n: path.length - 1 }) + ' · ' + t(status),
+    '',
+    ...path.map((name, i) => i + '. ' + (i ? path[i - 1] + ' → ' : '') + name),
+    '',
+  ].join('\n')
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = {
+    graph, validPrefix, replayIndex, editTrail, moveTrail, rewindTrail, playable, formatTrail,
+  }
+}
