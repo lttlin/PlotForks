@@ -74,8 +74,26 @@
               </div>
             </div>
             <div id="choices" role="group" data-aria="choices"></div>
-            <div id="trail" class="note"></div>
           </div>
+          <section class="playlog" aria-labelledby="trailTitle">
+            <div class="trailRow">
+              <h2 id="trailTitle"><span data-i18n="playthrough"></span><small id="trailCount"></small></h2>
+              <div class="row">
+                <button id="copyTrail" data-i18n="copyTrail"></button>
+                <button id="saveTrail"><span data-i18n="saveTrail"></span> ↓</button>
+              </div>
+            </div>
+            <ol id="trail" start="0" role="list" aria-labelledby="trailTitle"></ol>
+            <div class="trailRow">
+              <p class="note" id="trailHint" data-i18n="trailHint" hidden></p>
+              <button id="restoreTrail" hidden></button>
+            </div>
+            <p class="note" id="trailStatus" role="status"></p>
+            <div id="manualTrail" hidden>
+              <textarea id="trailText" rows="5" readonly data-aria="playthrough" aria-describedby="trailStatus"></textarea>
+              <button id="closeTrail" data-i18n="closeTrail"></button>
+            </div>
+          </section>
           <section class="guide" aria-labelledby="routeTitle">
             <div class="routeRow">
               <h2 id="routeTitle"><span data-i18n="shortest"></span><small id="steps"></small></h2>
@@ -92,7 +110,10 @@
             <span id="status" role="status"></span>
           </div>
           <textarea id="story" spellcheck="false" maxlength="5000" aria-describedby="syntax"></textarea>
-          <span id="syntax" class="note" data-i18n="syntaxHint"></span>
+          <div>
+            <p class="note" id="editNotice" role="status"></p>
+            <span id="syntax" class="note" data-i18n="syntaxHint"></span>
+          </div>
           <div class="row actions">
             <button id="demo" data-i18n="example"></button>
             <button id="save" class="main"><span data-i18n="save"></span> ↓</button>

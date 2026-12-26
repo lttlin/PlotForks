@@ -49,7 +49,7 @@ function connector([x, y], [X, Y], { half, vertical, width }) {
 }
 
 let renderedMapWidth = 0
-function drawMap() {
+function drawMap(historyStack) {
   const view = $('viewport')
   svg.replaceChildren()
   view.hidden = !data

@@ -25,6 +25,7 @@ body, h1, h2, h3, p {
 header,
 .row,
 .legend,
+.trailRow,
 .routeRow,
 .sourceRow,
 .sceneRow {
@@ -227,7 +228,7 @@ button:disabled, select:disabled {
   stroke: #392b2e;
   stroke-width: 3.5;
 }
-.sceneRow, .sourceRow {
+.sceneRow, .sourceRow, .trailRow {
   justify-content: space-between;
 }
 #scene {
@@ -238,7 +239,7 @@ button:disabled, select:disabled {
   flex-wrap: wrap;
   gap: 9px;
 }
-#choices:not(:empty), #trail:not(:empty) {
+#choices:not(:empty) {
   margin-top: 12px;
 }
 #choices button {
@@ -249,10 +250,102 @@ button:disabled, select:disabled {
 #choices button:hover:enabled {
   background: #f6e3d6;
 }
+.playlog {
+  border-top: 1px solid #cdbea8;
+  padding: 12px 20px;
+}
+.trailRow button {
+  padding: 7px 10px;
+  font-size: 13px;
+}
+#trailCount {
+  font-weight: 500;
+}
 #trail {
-  overflow-x: auto;
-  white-space: nowrap;
+  display: flex;
+  flex-wrap: wrap;
+  list-style: none;
+  margin: 6px -6px 0;
+  padding: 6px;
+  row-gap: 8px;
+  max-height: 148px;
+  overflow-y: auto;
   scrollbar-width: thin;
+}
+#trail:empty, #trailStatus:empty, #editNotice:empty {
+  margin: 0;
+  padding: 0;
+}
+#trail li {
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+}
+#trail li + li::before {
+  content: '';
+  flex: 0 0 12px;
+  border-top: 1px solid #b59d88;
+}
+#trail [data-step] {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px 6px 7px;
+  min-width: 0;
+  min-height: 38px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: start;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--paper);
+}
+.stepNumber {
+  flex: none;
+  min-width: 22px;
+  padding: 2px 5px;
+  border-radius: 16px;
+  background: #eee2d4;
+  text-align: center;
+  font: 600 12px/18px ui-monospace, monospace;
+}
+#trail button:hover {
+  border-color: var(--accent);
+  color: #952e20;
+}
+#trail [aria-current] {
+  border-color: var(--accent);
+  color: #952e20;
+  background: #f8e9db;
+}
+#trail [aria-current] .stepNumber {
+  color: white;
+  background: var(--accent);
+}
+#trailHint, #restoreTrail, #trailStatus {
+  margin-top: 3px;
+}
+#restoreTrail {
+  color: #952e20;
+}
+#manualTrail, #trailText {
+  margin-top: 8px;
+}
+#trailText {
+  display: block;
+  margin-bottom: 8px;
+  width: 100%;
+  resize: vertical;
+  background: var(--paper);
+  font: 15px/1.6 ui-monospace, monospace;
+}
+#editNotice {
+  margin: 0 0 6px;
+  color: #764027;
+  font-weight: 600;
 }
 .guide {
   padding: 16px 20px;
@@ -426,7 +519,7 @@ footer {
   p {
     font-size: 15px;
   }
-  #story {
+  #story, #trailText {
     font-size: 16px;
   }
   footer {
@@ -434,8 +527,18 @@ footer {
   }
 }
 @media (max-width: 550px) {
-  #board, .guide {
+  #board, .guide, .playlog {
     padding: 12px;
+  }
+  .trailRow .row {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+  .trailRow .row button {
+    flex: 1;
+  }
+  #trail [data-step], .trailRow button {
+    min-height: 42px;
   }
   #scene {
     font-size: 24px;
